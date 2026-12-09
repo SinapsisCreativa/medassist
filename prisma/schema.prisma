@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  password     String
+  name         String
+  lastName     String
+  role         String     // ADMIN, OPERADOR, MEDICO, ENFERMERO
+  active       Boolean    @default(true)
+  doctor       Doctor?
+  nurse        Nurse?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+model Doctor {
+  id           String      @id @default(cuid())
+  userId       String      @unique
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialty    String
+  licenseNumber String
+  officeNumber String
+  schedules    Schedule[]
+  appointments Appointment[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Nurse {
+  id           String       @id @default(cuid())
+  userId       String       @unique
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model Patient {
+  id               String            @id @default(cuid())
+  firstName        String
+  lastName         String
+  dateOfBirth      DateTime
+  sex              String
+  address          String
+  dni              String            @unique
+  medicalCoverage  String
+  phone            String
+  email            String
+  clinicalHistory  ClinicalHistory?
+  appointments     Appointment[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
+model ClinicalHistory {
+  id        String                 @id @default(cuid())
+  patientId String                 @unique
+  patient   Patient                @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  entries   ClinicalHistoryEntry[]
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+}
+
+model ClinicalHistoryEntry {
+  id                String           @id @default(cuid())
+  clinicalHistoryId String
+  clinicalHistory   ClinicalHistory  @relation(fields: [clinicalHistoryId], references: [id], onDelete: Cascade)
+  notes             String
+  date              DateTime
+  time              String
+  specialty         String
+  doctorLastName    String
+  createdAt         DateTime         @default(now())
+}
+
+model Schedule {
+  id        String   @id @default(cuid())
+  doctorId  String
+  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  dayOfWeek Int      // 0=Sunday, 1=Monday, ..., 6=Saturday
+  startTime String   // "08:00"
+  endTime   String   // "16:00"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Appointment {
+  id        String   @id @default(cuid())
+  patientId String
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId  String?
+  doctor    Doctor?  @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  nurseId   String?
+  nurse     Nurse?   @relation(fields: [nurseId], references: [id], onDelete: SetNull)
+  date      String   // YYYY-MM-DD format for SQLite compatibility
+  time      String   // "09:00"
+  status    String   // PENDING, CALLED, IN_PROGRESS, COMPLETED, CANCELLED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Video {
+  id        String   @id @default(cuid())
+  title     String
+  url       String
+  order     Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WaitingRoomCall {
+  id           String   @id @default(cuid())
+  patientName  String
+  officeNumber String
+  calledAt     DateTime @default(now())
+}
+
+model EmailTemplate {
+  id           String   @id @default(cuid())
+  type         String   @default("reminder") // reminder, cancellation, etc. (for future extension)
+  subject      String
+  bodyHtml     String
+  logoUrl      String?
+  logoText     String?  // texto que aparece junto al logo (ej: "MedAssist Centro Medico")
+  headerColor  String   @default("#059669")
+  accentColor  String   @default("#0d9488")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

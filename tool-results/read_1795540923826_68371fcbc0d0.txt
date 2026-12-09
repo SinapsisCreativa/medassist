@@ -1,0 +1,856 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useState, useCallback } from 'react'
+     4→import {
+     5→  Table,
+     6→  TableBody,
+     7→  TableCell,
+     8→  TableHead,
+     9→  TableHeader,
+    10→  TableRow,
+    11→} from '@/components/ui/table'
+    12→import { Button } from '@/components/ui/button'
+    13→import { Input } from '@/components/ui/input'
+    14→import { Label } from '@/components/ui/label'
+    15→import { Badge } from '@/components/ui/badge'
+    16→import {
+    17→  Dialog,
+    18→  DialogContent,
+    19→  DialogDescription,
+    20→  DialogFooter,
+    21→  DialogHeader,
+    22→  DialogTitle,
+    23→} from '@/components/ui/dialog'
+    24→import {
+    25→  Select,
+    26→  SelectContent,
+    27→  SelectItem,
+    28→  SelectTrigger,
+    29→  SelectValue,
+    30→} from '@/components/ui/select'
+    31→import { Calendar } from '@/components/ui/calendar'
+    32→import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+    33→import { ScrollArea } from '@/components/ui/scroll-area'
+    34→import {
+    35→  Plus,
+    36→  Pencil,
+    37→  Trash2,
+    38→  Loader2,
+    39→  CalendarIcon,
+    40→  Search,
+    41→} from 'lucide-react'
+    42→import { format } from 'date-fns'
+    43→import { es } from 'date-fns/locale'
+    44→import { toast } from 'sonner'
+    45→import { cn } from '@/lib/utils'
+    46→
+    47→interface Doctor {
+    48→  id: string
+    49→  specialty: string
+    50→  officeNumber: string
+    51→  user: {
+    52→    name: string
+    53→    lastName: string
+    54→    active: boolean
+    55→  }
+    56→}
+    57→
+    58→interface Nurse {
+    59→  id: string
+    60→  user: {
+    61→    name: string
+    62→    lastName: string
+    63→    active: boolean
+    64→  }
+    65→}
+    66→
+    67→interface Patient {
+    68→  id: string
+    69→  firstName: string
+    70→  lastName: string
+    71→  dni: string
+    72→}
+    73→
+    74→interface Appointment {
+    75→  id: string
+    76→  patientId: string
+    77→  doctorId: string | null
+    78→  nurseId: string | null
+    79→  date: string
+    80→  time: string
+    81→  status: string
+    82→  patient: {
+    83→    id: string
+    84→    firstName: string
+    85→    lastName: string
+    86→    dni: string
+    87→    phone: string
+    88→    email: string
+    89→  }
+    90→  doctor: {
+    91→    id: string
+    92→    user: {
+    93→      name: string
+    94→      lastName: string
+    95→    }
+    96→  } | null
+    97→  nurse: {
+    98→    id: string
+    99→    user: {
+   100→      name: string
+   101→      lastName: string
+   102→    }
+   103→  } | null
+   104→}
+   105→
+   106→type AppointmentStatus = 'PENDING' | 'CALLED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+   107→
+   108→const STATUS_CONFIG: Record<AppointmentStatus, { label: string; className: string }> = {
+   109→  PENDING: { label: 'Pendiente', className: 'bg-amber-100 text-amber-800 border-amber-200' },
+   110→  CALLED: { label: 'Llamado', className: 'bg-orange-100 text-orange-800 border-orange-200' },
+   111→  IN_PROGRESS: { label: 'En atención', className: 'bg-sky-100 text-sky-800 border-sky-200' },
+   112→  COMPLETED: { label: 'Completado', className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+   113→  CANCELLED: { label: 'Cancelado', className: 'bg-red-100 text-red-800 border-red-200' },
+   114→}
+   115→
+   116→interface AppointmentFormData {
+   117→  patientId: string
+   118→  doctorId: string
+   119→  nurseId: string
+   120→  professionalType: 'doctor' | 'nurse'
+   121→  date: string
+   122→  time: string
+   123→  status: AppointmentStatus
+   124→}
+   125→
+   126→const emptyForm: AppointmentFormData = {
+   127→  patientId: '',
+   128→  doctorId: '',
+   129→  nurseId: '',
+   130→  professionalType: 'doctor',
+   131→  date: format(new Date(), 'yyyy-MM-dd'),
+   132→  time: '09:00',
+   133→  status: 'PENDING',
+   134→}
+   135→
+   136→export default function AppointmentManagement() {
+   137→  const [appointments, setAppointments] = useState<Appointment[]>([])
+   138→  const [doctors, setDoctors] = useState<Doctor[]>([])
+   139→  const [nurses, setNurses] = useState<Nurse[]>([])
+   140→  const [patients, setPatients] = useState<Patient[]>([])
+   141→  const [selectedProfessionalId, setSelectedProfessionalId] = useState<string>('all')
+   142→  const [selectedDate, setSelectedDate] = useState<Date>(new Date())
+   143→  const [loading, setLoading] = useState(true)
+   144→  const [dialogOpen, setDialogOpen] = useState(false)
+   145→  const [editDialogOpen, setEditDialogOpen] = useState(false)
+   146→  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+   147→  const [editingAppointment, setEditingAppointment] = useState<Appointment | null>(null)
+   148→  const [deletingAppointment, setDeletingAppointment] = useState<Appointment | null>(null)
+   149→  const [formData, setFormData] = useState<AppointmentFormData>(emptyForm)
+   150→  const [saving, setSaving] = useState(false)
+   151→  const [calendarOpen, setCalendarOpen] = useState(false)
+   152→  const [patientSearch, setPatientSearch] = useState('')
+   153→  const [showPatientDropdown, setShowPatientDropdown] = useState(false)
+   154→
+   155→  const fetchDoctors = useCallback(async () => {
+   156→    try {
+   157→      const res = await fetch('/api/doctors')
+   158→      if (!res.ok) throw new Error('Error fetching doctors')
+   159→      const data = await res.json()
+   160→      setDoctors(Array.isArray(data) ? data : [])
+   161→    } catch {
+   162→      toast.error('Error al cargar médicos')
+   163→    }
+   164→  }, [])
+   165→
+   166→  const fetchNurses = useCallback(async () => {
+   167→    try {
+   168→      const res = await fetch('/api/nurses')
+   169→      if (!res.ok) throw new Error('Error fetching nurses')
+   170→      const data = await res.json()
+   171→      setNurses(Array.isArray(data) ? data : [])
+   172→    } catch {
+   173→      toast.error('Error al cargar enfermeros')
+   174→    }
+   175→  }, [])
+   176→
+   177→  const fetchPatients = useCallback(async () => {
+   178→    try {
+   179→      const res = await fetch('/api/patients')
+   180→      if (!res.ok) throw new Error('Error fetching patients')
+   181→      const data = await res.json()
+   182→      setPatients(Array.isArray(data) ? data : [])
+   183→    } catch {
+   184→      toast.error('Error al cargar pacientes')
+   185→    }
+   186→  }, [])
+   187→
+   188→  const fetchAppointments = useCallback(async () => {
+   189→    try {
+   190→      setLoading(true)
+   191→      const dateStr = format(selectedDate, 'yyyy-MM-dd')
+   192→      let url = `/api/appointments?date=${dateStr}`
+   193→      if (selectedProfessionalId !== 'all') {
+   194→        const [type, id] = selectedProfessionalId.split(':')
+   195→        if (type === 'doctor') {
+   196→          url += `&doctorId=${id}`
+   197→        } else if (type === 'nurse') {
+   198→          url += `&nurseId=${id}`
+   199→        }
+   200→      }
+   201→      const res = await fetch(url)
+   202→      if (!res.ok) throw new Error('Error fetching appointments')
+   203→      const data = await res.json()
+   204→      setAppointments(Array.isArray(data) ? data : [])
+   205→    } catch {
+   206→      toast.error('Error al cargar turnos')
+   207→    } finally {
+   208→      setLoading(false)
+   209→    }
+   210→  }, [selectedDate, selectedProfessionalId])
+   211→
+   212→  useEffect(() => {
+   213→    fetchDoctors()
+   214→    fetchNurses()
+   215→    fetchPatients()
+   216→  }, [fetchDoctors, fetchNurses, fetchPatients])
+   217→
+   218→  useEffect(() => {
+   219→    fetchAppointments()
+   220→  }, [fetchAppointments])
+   221→
+   222→  // Helper to build the professional composite key
+   223→  function professionalKey(type: 'doctor' | 'nurse', id: string) {
+   224→    return `${type}:${id}`
+   225→  }
+   226→
+   227→  const filteredPatients = patients.filter((p) => {
+   228→    if (!patientSearch) return true
+   229→    const term = patientSearch.toLowerCase()
+   230→    return (
+   231→      p.firstName.toLowerCase().includes(term) ||
+   232→      p.lastName.toLowerCase().includes(term) ||
+   233→      p.dni.toLowerCase().includes(term)
+   234→    )
+   235→  })
+   236→
+   237→  function getStatusBadge(status: string) {
+   238→    const config = STATUS_CONFIG[status as AppointmentStatus]
+   239→    if (!config) return <Badge variant="outline">{status}</Badge>
+   240→    return (
+   241→      <Badge variant="outline" className={cn('font-medium', config.className)}>
+   242→        {config.label}
+   243→      </Badge>
+   244→    )
+   245→  }
+   246→
+   247→  function openCreateDialog() {
+   248→    setEditingAppointment(null)
+   249→    let initialDoctorId = ''
+   250→    let initialNurseId = ''
+   251→    let initialType: 'doctor' | 'nurse' = 'doctor'
+   252→    if (selectedProfessionalId !== 'all') {
+   253→      const [type, id] = selectedProfessionalId.split(':')
+   254→      initialType = type as 'doctor' | 'nurse'
+   255→      if (type === 'doctor') initialDoctorId = id
+   256→      else initialNurseId = id
+   257→    }
+   258→    setFormData({
+   259→      ...emptyForm,
+   260→      date: format(selectedDate, 'yyyy-MM-dd'),
+   261→      doctorId: initialDoctorId,
+   262→      nurseId: initialNurseId,
+   263→      professionalType: initialType,
+   264→    })
+   265→    setPatientSearch('')
+   266→    setDialogOpen(true)
+   267→  }
+   268→
+   269→  function openEditDialog(appointment: Appointment) {
+   270→    setEditingAppointment(appointment)
+   271→    setFormData({
+   272→      patientId: appointment.patientId,
+   273→      doctorId: appointment.doctorId ?? '',
+   274→      nurseId: appointment.nurseId ?? '',
+   275→      professionalType: appointment.doctorId ? 'doctor' : 'nurse',
+   276→      date: appointment.date,
+   277→      time: appointment.time,
+   278→      status: appointment.status as AppointmentStatus,
+   279→    })
+   280→    setEditDialogOpen(true)
+   281→  }
+   282→
+   283→  function openDeleteDialog(appointment: Appointment) {
+   284→    setDeletingAppointment(appointment)
+   285→    setDeleteDialogOpen(true)
+   286→  }
+   287→
+   288→  async function handleCreate() {
+   289→    const hasProfessional = formData.professionalType === 'doctor' ? formData.doctorId : formData.nurseId
+   290→    if (!formData.patientId || !hasProfessional || !formData.date || !formData.time) {
+   291→      toast.error('Complete todos los campos obligatorios')
+   292→      return
+   293→    }
+   294→
+   295→    try {
+   296→      setSaving(true)
+   297→      const body: Record<string, string> = {
+   298→        patientId: formData.patientId,
+   299→        date: formData.date,
+   300→        time: formData.time,
+   301→        status: 'PENDING',
+   302→      }
+   303→      if (formData.professionalType === 'doctor') {
+   304→        body.doctorId = formData.doctorId
+   305→      } else {
+   306→        body.nurseId = formData.nurseId
+   307→      }
+   308→      const res = await fetch('/api/appointments', {
+   309→        method: 'POST',
+   310→        headers: { 'Content-Type': 'application/json' },
+   311→        body: JSON.stringify(body),
+   312→      })
+   313→      if (!res.ok) {
+   314→        const error = await res.json()
+   315→        throw new Error(error.error || 'Error creating appointment')
+   316→      }
+   317→      toast.success('Turno creado correctamente')
+   318→      setDialogOpen(false)
+   319→      fetchAppointments()
+   320→    } catch (err) {
+   321→      toast.error(err instanceof Error ? err.message : 'Error al crear turno')
+   322→    } finally {
+   323→      setSaving(false)
+   324→    }
+   325→  }
+   326→
+   327→  async function handleEdit() {
+   328→    if (!editingAppointment) return
+   329→    try {
+   330→      setSaving(true)
+   331→      const body: Record<string, unknown> = {
+   332→        id: editingAppointment.id,
+   333→        time: formData.time,
+   334→        status: formData.status,
+   335→        doctorId: formData.professionalType === 'doctor' ? (formData.doctorId || null) : null,
+   336→        nurseId: formData.professionalType === 'nurse' ? (formData.nurseId || null) : null,
+   337→      }
+   338→      const res = await fetch('/api/appointments', {
+   339→        method: 'PUT',
+   340→        headers: { 'Content-Type': 'application/json' },
+   341→        body: JSON.stringify(body),
+   342→      })
+   343→      if (!res.ok) {
+   344→        const error = await res.json()
+   345→        throw new Error(error.error || 'Error updating appointment')
+   346→      }
+   347→      toast.success('Turno actualizado correctamente')
+   348→      setEditDialogOpen(false)
+   349→      setEditingAppointment(null)
+   350→      fetchAppointments()
+   351→    } catch (err) {
+   352→      toast.error(err instanceof Error ? err.message : 'Error al actualizar turno')
+   353→    } finally {
+   354→      setSaving(false)
+   355→    }
+   356→  }
+   357→
+   358→  async function handleDelete() {
+   359→    if (!deletingAppointment) return
+   360→    try {
+   361→      setSaving(true)
+   362→      const res = await fetch(`/api/appointments?id=${deletingAppointment.id}`, {
+   363→        method: 'DELETE',
+   364→      })
+   365→      if (!res.ok) {
+   366→        const error = await res.json()
+   367→        throw new Error(error.error || 'Error deleting appointment')
+   368→      }
+   369→      toast.success('Turno eliminado correctamente')
+   370→      setDeleteDialogOpen(false)
+   371→      setDeletingAppointment(null)
+   372→      fetchAppointments()
+   373→    } catch (err) {
+   374→      toast.error(err instanceof Error ? err.message : 'Error al eliminar turno')
+   375→    } finally {
+   376→      setSaving(false)
+   377→    }
+   378→  }
+   379→
+   380→  return (
+   381→    <div className="space-y-6">
+   382→      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+   383→        <div>
+   384→          <h2 className="text-2xl font-bold tracking-tight">Turnos</h2>
+   385→          <p className="text-muted-foreground">Gestión de turnos médicos</p>
+   386→        </div>
+   387→        <Button onClick={openCreateDialog} className="bg-emerald-600 hover:bg-emerald-700">
+   388→          <Plus className="mr-2 h-4 w-4" />
+   389→          Nuevo Turno
+   390→        </Button>
+   391→      </div>
+   392→
+   393→      {/* Filters */}
+   394→      <div className="flex flex-wrap items-end gap-4">
+   395→        <div className="space-y-2">
+   396→          <Label>Profesional</Label>
+   397→          <Select value={selectedProfessionalId} onValueChange={setSelectedProfessionalId}>
+   398→            <SelectTrigger className="w-[280px]">
+   399→              <SelectValue placeholder="Todos los profesionales" />
+   400→            </SelectTrigger>
+   401→            <SelectContent>
+   402→              <SelectItem value="all">Todos los profesionales</SelectItem>
+   403→              {doctors.map((doctor) => (
+   404→                <SelectItem key={professionalKey('doctor', doctor.id)} value={professionalKey('doctor', doctor.id)}>
+   405→                  Dr. {doctor.user.lastName}, {doctor.user.name} - {doctor.specialty}
+   406→                </SelectItem>
+   407→              ))}
+   408→              {nurses.map((nurse) => (
+   409→                <SelectItem key={professionalKey('nurse', nurse.id)} value={professionalKey('nurse', nurse.id)}>
+   410→                  Enf. {nurse.user.lastName}, {nurse.user.name}
+   411→                </SelectItem>
+   412→              ))}
+   413→            </SelectContent>
+   414→          </Select>
+   415→        </div>
+   416→        <div className="space-y-2">
+   417→          <Label>Fecha</Label>
+   418→          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+   419→            <PopoverTrigger asChild>
+   420→              <Button
+   421→                variant="outline"
+   422→                className={cn(
+   423→                  'w-[250px] justify-start text-left font-normal',
+   424→                  !selectedDate && 'text-muted-foreground'
+   425→                )}
+   426→              >
+   427→                <CalendarIcon className="mr-2 h-4 w-4" />
+   428→                {selectedDate ? (
+   429→                  format(selectedDate, "EEEE d 'de' MMMM, yyyy", { locale: es })
+   430→                ) : (
+   431→                  'Seleccionar fecha'
+   432→                )}
+   433→              </Button>
+   434→            </PopoverTrigger>
+   435→            <PopoverContent className="w-auto p-0" align="start">
+   436→              <Calendar
+   437→                mode="single"
+   438→                selected={selectedDate}
+   439→                onSelect={(date) => {
+   440→                  if (date) {
+   441→                    setSelectedDate(date)
+   442→                    setCalendarOpen(false)
+   443→                  }
+   444→                }}
+   445→                initialFocus
+   446→              />
+   447→            </PopoverContent>
+   448→          </Popover>
+   449→        </div>
+   450→      </div>
+   451→
+   452→      {/* Appointments Table */}
+   453→      <div className="rounded-md border">
+   454→        <Table>
+   455→          <TableHeader>
+   456→            <TableRow>
+   457→              <TableHead>Hora</TableHead>
+   458→              <TableHead>Paciente</TableHead>
+   459→              <TableHead>DNI</TableHead>
+   460→              <TableHead>Profesional</TableHead>
+   461→              <TableHead>Estado</TableHead>
+   462→              <TableHead className="text-right">Acciones</TableHead>
+   463→            </TableRow>
+   464→          </TableHeader>
+   465→          <TableBody>
+   466→            {loading ? (
+   467→              <TableRow>
+   468→                <TableCell colSpan={6} className="h-24 text-center">
+   469→                  <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
+   470→                </TableCell>
+   471→              </TableRow>
+   472→            ) : appointments.length === 0 ? (
+   473→              <TableRow>
+   474→                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+   475→                  No hay turnos para la fecha seleccionada
+   476→                </TableCell>
+   477→              </TableRow>
+   478→            ) : (
+   479→              appointments
+   480→                .sort((a, b) => a.time.localeCompare(b.time))
+   481→                .map((appointment) => (
+   482→                  <TableRow key={appointment.id}>
+   483→                    <TableCell className="font-mono font-medium">
+   484→                      {appointment.time}
+   485→                    </TableCell>
+   486→                    <TableCell>
+   487→                      {appointment.patient.lastName}, {appointment.patient.firstName}
+   488→                    </TableCell>
+   489→                    <TableCell>
+   490→                      <Badge variant="outline">{appointment.patient.dni}</Badge>
+   491→                    </TableCell>
+   492→                    <TableCell>
+   493→                      {appointment.doctor
+   494→                        ? `Dr. ${appointment.doctor.user.lastName}`
+   495→                        : appointment.nurse
+   496→                          ? `Enf. ${appointment.nurse.user.lastName}`
+   497→                          : '-'}
+   498→                    </TableCell>
+   499→                    <TableCell>{getStatusBadge(appointment.status)}</TableCell>
+   500→                    <TableCell className="text-right">
+   501→                      <div className="flex justify-end gap-1">
+   502→                        <Button
+   503→                          variant="ghost"
+   504→                          size="icon"
+   505→                          onClick={() => openEditDialog(appointment)}
+   506→                        >
+   507→                          <Pencil className="h-4 w-4" />
+   508→                        </Button>
+   509→                        <Button
+   510→                          variant="ghost"
+   511→                          size="icon"
+   512→                          onClick={() => openDeleteDialog(appointment)}
+   513→                          className="text-destructive hover:text-destructive"
+   514→                        >
+   515→                          <Trash2 className="h-4 w-4" />
+   516→                        </Button>
+   517→                      </div>
+   518→                    </TableCell>
+   519→                  </TableRow>
+   520→                ))
+   521→            )}
+   522→          </TableBody>
+   523→        </Table>
+   524→      </div>
+   525→
+   526→      {/* Create Appointment Dialog */}
+   527→      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+   528→        <DialogContent className="sm:max-w-[500px]">
+   529→          <DialogHeader>
+   530→            <DialogTitle>Nuevo Turno</DialogTitle>
+   531→            <DialogDescription>
+   532→              Complete los datos para crear un nuevo turno
+   533→            </DialogDescription>
+   534→          </DialogHeader>
+   535→          <div className="grid gap-4 py-4">
+   536→            {/* Patient Search/Select */}
+   537→            <div className="space-y-2">
+   538→              <Label>Paciente *</Label>
+   539→              <div className="relative">
+   540→                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+   541→                <Input
+   542→                  placeholder="Buscar paciente por nombre o DNI..."
+   543→                  value={
+   544→                    formData.patientId
+   545→                      ? patients.find((p) => p.id === formData.patientId)
+   546→                        ? `${patients.find((p) => p.id === formData.patientId)?.lastName}, ${patients.find((p) => p.id === formData.patientId)?.firstName} (${patients.find((p) => p.id === formData.patientId)?.dni})`
+   547→                        : patientSearch
+   548→                      : patientSearch
+   549→                  }
+   550→                  onChange={(e) => {
+   551→                    setPatientSearch(e.target.value)
+   552→                    setFormData({ ...formData, patientId: '' })
+   553→                    setShowPatientDropdown(true)
+   554→                  }}
+   555→                  onFocus={() => setShowPatientDropdown(true)}
+   556→                  className="pl-9"
+   557→                />
+   558→                {showPatientDropdown && patientSearch && !formData.patientId && (
+   559→                  <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-md">
+   560→                    <ScrollArea className="max-h-48">
+   561→                      {filteredPatients.length === 0 ? (
+   562→                        <div className="p-3 text-sm text-muted-foreground">
+   563→                          No se encontraron pacientes
+   564→                        </div>
+   565→                      ) : (
+   566→                        filteredPatients.slice(0, 20).map((patient) => (
+   567→                          <button
+   568→                            key={patient.id}
+   569→                            className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-accent text-left"
+   570→                            onClick={() => {
+   571→                              setFormData({ ...formData, patientId: patient.id })
+   572→                              setPatientSearch('')
+   573→                              setShowPatientDropdown(false)
+   574→                            }}
+   575→                          >
+   576→                            <span>
+   577→                              {patient.lastName}, {patient.firstName}
+   578→                            </span>
+   579→                            <span className="text-muted-foreground">({patient.dni})</span>
+   580→                          </button>
+   581→                        ))
+   582→                      )}
+   583→                    </ScrollArea>
+   584→                  </div>
+   585→                )}
+   586→              </div>
+   587→              {!formData.patientId && (
+   588→                <p className="text-xs text-destructive">Seleccione un paciente</p>
+   589→              )}
+   590→            </div>
+   591→
+   592→            {/* Professional Type */}
+   593→            <div className="space-y-2">
+   594→              <Label>Tipo de Profesional *</Label>
+   595→              <Select
+   596→                value={formData.professionalType}
+   597→                onValueChange={(value: 'doctor' | 'nurse') =>
+   598→                  setFormData({ ...formData, professionalType: value, doctorId: '', nurseId: '' })
+   599→                }
+   600→              >
+   601→                <SelectTrigger className="w-full">
+   602→                  <SelectValue placeholder="Seleccionar tipo" />
+   603→                </SelectTrigger>
+   604→                <SelectContent>
+   605→                  <SelectItem value="doctor">Médico</SelectItem>
+   606→                  <SelectItem value="nurse">Enfermero/a</SelectItem>
+   607→                </SelectContent>
+   608→              </Select>
+   609→            </div>
+   610→
+   611→            {/* Doctor or Nurse Selection */}
+   612→            {formData.professionalType === 'doctor' ? (
+   613→              <div className="space-y-2">
+   614→                <Label>Médico *</Label>
+   615→                <Select
+   616→                  value={formData.doctorId}
+   617→                  onValueChange={(value) => setFormData({ ...formData, doctorId: value })}
+   618→                >
+   619→                  <SelectTrigger className="w-full">
+   620→                    <SelectValue placeholder="Seleccionar médico" />
+   621→                  </SelectTrigger>
+   622→                  <SelectContent>
+   623→                    {doctors.map((doctor) => (
+   624→                      <SelectItem key={doctor.id} value={doctor.id}>
+   625→                        Dr. {doctor.user.lastName}, {doctor.user.name} - {doctor.specialty}
+   626→                      </SelectItem>
+   627→                    ))}
+   628→                  </SelectContent>
+   629→                </Select>
+   630→              </div>
+   631→            ) : (
+   632→              <div className="space-y-2">
+   633→                <Label>Enfermero/a *</Label>
+   634→                <Select
+   635→                  value={formData.nurseId}
+   636→                  onValueChange={(value) => setFormData({ ...formData, nurseId: value })}
+   637→                >
+   638→                  <SelectTrigger className="w-full">
+   639→                    <SelectValue placeholder="Seleccionar enfermero/a" />
+   640→                  </SelectTrigger>
+   641→                  <SelectContent>
+   642→                    {nurses.map((nurse) => (
+   643→                      <SelectItem key={nurse.id} value={nurse.id}>
+   644→                        Enf. {nurse.user.lastName}, {nurse.user.name}
+   645→                      </SelectItem>
+   646→                    ))}
+   647→                  </SelectContent>
+   648→                </Select>
+   649→              </div>
+   650→            )}
+   651→
+   652→            {/* Date */}
+   653→            <div className="space-y-2">
+   654→              <Label htmlFor="appointmentDate">Fecha *</Label>
+   655→              <Input
+   656→                id="appointmentDate"
+   657→                type="date"
+   658→                value={formData.date}
+   659→                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+   660→              />
+   661→            </div>
+   662→
+   663→            {/* Time */}
+   664→            <div className="space-y-2">
+   665→              <Label htmlFor="appointmentTime">Hora *</Label>
+   666→              <Input
+   667→                id="appointmentTime"
+   668→                type="time"
+   669→                value={formData.time}
+   670→                onChange={(e) => setFormData({ ...formData, time: e.target.value })}
+   671→              />
+   672→            </div>
+   673→          </div>
+   674→          <DialogFooter>
+   675→            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
+   676→              Cancelar
+   677→            </Button>
+   678→            <Button
+   679→              onClick={handleCreate}
+   680→              disabled={saving || !formData.patientId || (formData.professionalType === 'doctor' ? !formData.doctorId : !formData.nurseId)}
+   681→              className="bg-emerald-600 hover:bg-emerald-700"
+   682→            >
+   683→              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+   684→              Crear Turno
+   685→            </Button>
+   686→          </DialogFooter>
+   687→        </DialogContent>
+   688→      </Dialog>
+   689→
+   690→      {/* Edit Appointment Dialog */}
+   691→      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+   692→        <DialogContent className="sm:max-w-[500px]">
+   693→          <DialogHeader>
+   694→            <DialogTitle>Editar Turno</DialogTitle>
+   695→            <DialogDescription>
+   696→              Modifique los datos del turno
+   697→            </DialogDescription>
+   698→          </DialogHeader>
+   699→          {editingAppointment && (
+   700→            <div className="grid gap-4 py-4">
+   701→              {/* Patient Info (read-only) */}
+   702→              <div className="space-y-2">
+   703→                <Label>Paciente</Label>
+   704→                <div className="rounded-md border p-3 bg-muted/50">
+   705→                  <span className="font-medium">
+   706→                    {editingAppointment.patient.lastName}, {editingAppointment.patient.firstName}
+   707→                  </span>
+   708→                  <span className="ml-2 text-sm text-muted-foreground">
+   709→                    ({editingAppointment.patient.dni})
+   710→                  </span>
+   711→                </div>
+   712→              </div>
+   713→
+   714→              {/* Professional Type */}
+   715→              <div className="space-y-2">
+   716→                <Label>Tipo de Profesional</Label>
+   717→                <Select
+   718→                  value={formData.professionalType}
+   719→                  onValueChange={(value: 'doctor' | 'nurse') =>
+   720→                    setFormData({ ...formData, professionalType: value, doctorId: '', nurseId: '' })
+   721→                  }
+   722→                >
+   723→                  <SelectTrigger className="w-full">
+   724→                    <SelectValue placeholder="Seleccionar tipo" />
+   725→                  </SelectTrigger>
+   726→                  <SelectContent>
+   727→                    <SelectItem value="doctor">Médico</SelectItem>
+   728→                    <SelectItem value="nurse">Enfermero/a</SelectItem>
+   729→                  </SelectContent>
+   730→                </Select>
+   731→              </div>
+   732→
+   733→              {/* Doctor or Nurse Selection */}
+   734→              {formData.professionalType === 'doctor' ? (
+   735→                <div className="space-y-2">
+   736→                  <Label>Médico</Label>
+   737→                  <Select
+   738→                    value={formData.doctorId}
+   739→                    onValueChange={(value) => setFormData({ ...formData, doctorId: value })}
+   740→                  >
+   741→                    <SelectTrigger className="w-full">
+   742→                      <SelectValue placeholder="Seleccionar médico" />
+   743→                    </SelectTrigger>
+   744→                    <SelectContent>
+   745→                      {doctors.map((doctor) => (
+   746→                        <SelectItem key={doctor.id} value={doctor.id}>
+   747→                          Dr. {doctor.user.lastName}, {doctor.user.name} - {doctor.specialty}
+   748→                        </SelectItem>
+   749→                      ))}
+   750→                    </SelectContent>
+   751→                  </Select>
+   752→                </div>
+   753→              ) : (
+   754→                <div className="space-y-2">
+   755→                  <Label>Enfermero/a</Label>
+   756→                  <Select
+   757→                    value={formData.nurseId}
+   758→                    onValueChange={(value) => setFormData({ ...formData, nurseId: value })}
+   759→                  >
+   760→                    <SelectTrigger className="w-full">
+   761→                      <SelectValue placeholder="Seleccionar enfermero/a" />
+   762→                    </SelectTrigger>
+   763→                    <SelectContent>
+   764→                      {nurses.map((nurse) => (
+   765→                        <SelectItem key={nurse.id} value={nurse.id}>
+   766→                          Enf. {nurse.user.lastName}, {nurse.user.name}
+   767→                        </SelectItem>
+   768→                      ))}
+   769→                    </SelectContent>
+   770→                  </Select>
+   771→                </div>
+   772→              )}
+   773→
+   774→              {/* Time */}
+   775→              <div className="space-y-2">
+   776→                <Label htmlFor="editTime">Hora</Label>
+   777→                <Input
+   778→                  id="editTime"
+   779→                  type="time"
+   780→                  value={formData.time}
+   781→                  onChange={(e) => setFormData({ ...formData, time: e.target.value })}
+   782→                />
+   783→              </div>
+   784→
+   785→              {/* Status */}
+   786→              <div className="space-y-2">
+   787→                <Label>Estado</Label>
+   788→                <Select
+   789→                  value={formData.status}
+   790→                  onValueChange={(value) =>
+   791→                    setFormData({ ...formData, status: value as AppointmentStatus })
+   792→                  }
+   793→                >
+   794→                  <SelectTrigger className="w-full">
+   795→                    <SelectValue />
+   796→                  </SelectTrigger>
+   797→                  <SelectContent>
+   798→                    {Object.entries(STATUS_CONFIG).map(([key, config]) => (
+   799→                      <SelectItem key={key} value={key}>
+   800→                        {config.label}
+   801→                      </SelectItem>
+   802→                    ))}
+   803→                  </SelectContent>
+   804→                </Select>
+   805→              </div>
+   806→            </div>
+   807→          )}
+   808→          <DialogFooter>
+   809→            <Button
+   810→              variant="outline"
+   811→              onClick={() => setEditDialogOpen(false)}
+   812→              disabled={saving}
+   813→            >
+   814→              Cancelar
+   815→            </Button>
+   816→            <Button onClick={handleEdit} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700">
+   817→              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+   818→              Guardar Cambios
+   819→            </Button>
+   820→          </DialogFooter>
+   821→        </DialogContent>
+   822→      </Dialog>
+   823→
+   824→      {/* Delete Confirmation Dialog */}
+   825→      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+   826→        <DialogContent className="sm:max-w-[425px]">
+   827→          <DialogHeader>
+   828→            <DialogTitle>Eliminar Turno</DialogTitle>
+   829→            <DialogDescription>
+   830→              ¿Está seguro que desea eliminar el turno de{' '}
+   831→              <strong>
+   832→                {deletingAppointment?.patient.lastName}, {deletingAppointment?.patient.firstName}
+   833→              </strong>{' '}
+   834→              del <strong>{deletingAppointment?.date}</strong> a las{' '}
+   835→              <strong>{deletingAppointment?.time}</strong>?
+   836→            </DialogDescription>
+   837→          </DialogHeader>
+   838→          <DialogFooter>
+   839→            <Button
+   840→              variant="outline"
+   841→              onClick={() => setDeleteDialogOpen(false)}
+   842→              disabled={saving}
+   843→            >
+   844→              Cancelar
+   845→            </Button>
+   846→            <Button variant="destructive" onClick={handleDelete} disabled={saving}>
+   847→              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+   848→              Eliminar
+   849→            </Button>
+   850→          </DialogFooter>
+   851→        </DialogContent>
+   852→      </Dialog>
+   853→    </div>
+   854→  )
+   855→}
+   856→
