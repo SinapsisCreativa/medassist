@@ -1,3 +1,4 @@
+import { requireRole } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
@@ -5,6 +6,8 @@ import bcrypt from 'bcryptjs'
 // GET /api/users - List all users, optionally filter by role
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const role = searchParams.get('role')
 
@@ -35,6 +38,8 @@ export async function GET(request: NextRequest) {
 // POST /api/users - Create a new user
 export async function POST(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { email, password, name, lastName, role, active, specialty, licenseNumber, officeNumber } = body
 
@@ -107,6 +112,8 @@ export async function POST(request: NextRequest) {
 // PUT /api/users - Update a user
 export async function PUT(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { id, email, password, name, lastName, role, active, specialty, licenseNumber, officeNumber } = body
 
@@ -117,7 +124,7 @@ export async function PUT(request: NextRequest) {
       )
     }
 
-    const existingUser = await db.user.findUnique({ where: { id } })
+    const existingUser = await db.user.findUnique({ where: { id }, include: { doctor: true, nurse: true } })
     if (!existingUser) {
       return NextResponse.json(
         { error: 'User not found' },
@@ -173,6 +180,8 @@ export async function PUT(request: NextRequest) {
 // DELETE /api/users?id=xxx - Delete a user
 export async function DELETE(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 

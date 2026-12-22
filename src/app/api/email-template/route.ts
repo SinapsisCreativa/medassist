@@ -1,3 +1,4 @@
+import { requireRole } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import {
@@ -10,6 +11,8 @@ import {
 // Devuelve la plantilla activa (de la DB o el fallback por defecto)
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const type = (searchParams.get('type') || 'reminder') as EmailTemplateType
 
@@ -36,6 +39,8 @@ export async function GET(request: NextRequest) {
 // manteniendo historial). Body: { type, subject, bodyHtml, logoUrl, logoText, headerColor, accentColor }
 export async function PUT(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const {
       type = 'reminder',
@@ -94,6 +99,8 @@ export async function PUT(request: NextRequest) {
 // Construye una vista previa con datos de ejemplo
 export async function POST(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { subject, bodyHtml, logoUrl, logoText, headerColor, accentColor } = body
 

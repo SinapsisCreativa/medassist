@@ -1,9 +1,12 @@
+import { requireRole } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/clinical-history?patientId=xxx - Get clinical history for a patient
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["MEDICO"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const patientId = searchParams.get('patientId')
 
@@ -51,8 +54,10 @@ export async function GET(request: NextRequest) {
 // POST /api/clinical-history - Add entry to clinical history
 export async function POST(request: NextRequest) {
   try {
+    const access = await requireRole(["MEDICO"])
+    if (!access.ok) return access.response
     const body = await request.json()
-    const { patientId, notes, specialty, doctorLastName } = body
+    const { patientId, notes } = body
 
     if (!patientId || !notes) {
       return NextResponse.json(
@@ -77,6 +82,7 @@ export async function POST(request: NextRequest) {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
+      timeZone: 'America/Argentina/Buenos_Aires',
     })
 
     const entry = await db.clinicalHistoryEntry.create({
@@ -85,8 +91,8 @@ export async function POST(request: NextRequest) {
         notes,
         date: now,
         time: timeStr,
-        specialty: specialty || '',
-        doctorLastName: doctorLastName || '',
+        specialty: access.user.doctor!.specialty,
+        doctorLastName: access.user.lastName,
       },
     })
 

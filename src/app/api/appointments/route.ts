@@ -1,9 +1,12 @@
+import { requireRole, forbidden } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/appointments - List appointments with patient and doctor info, support filters
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR","MEDICO","ENFERMERO"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const doctorId = searchParams.get('doctorId')
     const nurseId = searchParams.get('nurseId')
@@ -15,6 +18,8 @@ export async function GET(request: NextRequest) {
     if (nurseId) where.nurseId = nurseId
     if (date) where.date = date
     if (status) where.status = status
+    if (access.user.role === 'MEDICO') { where.doctorId = access.user.doctor!.id; delete where.nurseId }
+    if (access.user.role === 'ENFERMERO') { where.nurseId = access.user.nurse!.id; delete where.doctorId }
 
     const appointments = await db.appointment.findMany({
       where,
@@ -66,6 +71,8 @@ export async function GET(request: NextRequest) {
 // POST /api/appointments - Create an appointment
 export async function POST(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR","MEDICO"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { patientId, doctorId, nurseId, date, time, status } = body
 
@@ -75,6 +82,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    if (access.user.role === 'MEDICO' && (doctorId !== access.user.doctor!.id || nurseId)) return forbidden()
 
     if (!doctorId && !nurseId) {
       return NextResponse.json(
@@ -167,6 +176,8 @@ export async function POST(request: NextRequest) {
 // PUT /api/appointments - Update an appointment
 export async function PUT(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR","MEDICO"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { id, patientId, doctorId, nurseId, date, time, status } = body
 
@@ -184,6 +195,8 @@ export async function PUT(request: NextRequest) {
         { status: 404 }
       )
     }
+
+    if (access.user.role === 'MEDICO' && (existingAppointment.doctorId !== access.user.doctor!.id || doctorId !== undefined || nurseId !== undefined || patientId !== undefined || date !== undefined || time !== undefined)) return forbidden()
 
     const updateData: Record<string, unknown> = {}
     if (patientId !== undefined) updateData.patientId = patientId
@@ -243,6 +256,8 @@ export async function PUT(request: NextRequest) {
 // DELETE /api/appointments?id=xxx - Delete an appointment
 export async function DELETE(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 

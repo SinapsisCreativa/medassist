@@ -1,9 +1,12 @@
+import { requireRole } from '@/lib/api-access'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/nurses - List all nurses with user info
 export async function GET() {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR","MEDICO","ENFERMERO"])
+    if (!access.ok) return access.response
     const nurses = await db.nurse.findMany({
       include: {
         user: {

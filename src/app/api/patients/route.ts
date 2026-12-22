@@ -1,9 +1,12 @@
+import { requireRole } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/patients - List all patients, optionally search by name/dni
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR","MEDICO"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const search = searchParams.get('search')
     const dni = searchParams.get('dni')
@@ -14,9 +17,9 @@ export async function GET(request: NextRequest) {
       where.dni = { contains: dni }
     } else if (search) {
       where.OR = [
-        { firstName: { contains: search } },
-        { lastName: { contains: search } },
-        { dni: { contains: search } },
+        { firstName: { contains: search, mode: 'insensitive' } },
+        { lastName: { contains: search, mode: 'insensitive' } },
+        { dni: { contains: search, mode: 'insensitive' } },
       ]
     }
 
@@ -41,6 +44,8 @@ export async function GET(request: NextRequest) {
 // POST /api/patients - Create a new patient
 export async function POST(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { firstName, lastName, dateOfBirth, sex, address, dni, medicalCoverage, phone, email } = body
 
@@ -93,6 +98,8 @@ export async function POST(request: NextRequest) {
 // PUT /api/patients - Update a patient
 export async function PUT(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { id, firstName, lastName, dateOfBirth, sex, address, dni, medicalCoverage, phone, email } = body
 
@@ -143,6 +150,8 @@ export async function PUT(request: NextRequest) {
 // DELETE /api/patients?id=xxx - Delete a patient
 export async function DELETE(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 

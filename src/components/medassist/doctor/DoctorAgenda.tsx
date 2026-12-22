@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { io, Socket } from 'socket.io-client'
 import { useAppStore } from '@/lib/store'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -76,7 +75,6 @@ export default function DoctorAgenda() {
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedDate, setSelectedDate] = useState(new Date())
-  const [socket, setSocket] = useState<Socket | null>(null)
   const [callingId, setCallingId] = useState<string | null>(null)
 
   // Estado para el diálogo de nuevo turno
@@ -93,29 +91,6 @@ export default function DoctorAgenda() {
 
   const dateStr = format(selectedDate, 'yyyy-MM-dd')
   const dateFormatted = format(selectedDate, "EEEE d 'de' MMMM, yyyy", { locale: es })
-
-  // Initialize socket connection
-  useEffect(() => {
-    const newSocket = io('/?XTransformPort=3003')
-
-    newSocket.on('connect', () => {
-      newSocket.emit('identify', { role: 'doctor' })
-    })
-
-    newSocket.on('call-confirmed', () => {
-      // Call was confirmed by server
-    })
-
-    newSocket.on('connect_error', (err) => {
-      console.error('Socket connection error:', err)
-    })
-
-    setSocket(newSocket)
-
-    return () => {
-      newSocket.disconnect()
-    }
-  }, [])
 
   // Fetch appointments for selected date
   const fetchAppointments = useCallback(async () => {
@@ -151,24 +126,12 @@ export default function DoctorAgenda() {
     const officeNumber = user.officeNumber
 
     try {
-      // 1. Emit socket event
-      if (socket) {
-        socket.emit('call-patient', { patientName, officeNumber })
-      }
-
-      // 2. POST to /api/call-patient to persist
-      await fetch('/api/call-patient', {
+      const res = await fetch('/api/call-patient', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patientName, officeNumber }),
+        body: JSON.stringify({ appointmentId: appointment.id }),
       })
-
-      // 3. Update appointment status to CALLED
-      await fetch('/api/appointments', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: appointment.id, status: 'CALLED' }),
-      })
+      if (!res.ok) throw new Error('No se pudo registrar el llamado')
 
       // 4. Show toast
       toast.success(`Llamando a ${patientName} - Consultorio ${officeNumber}`)
