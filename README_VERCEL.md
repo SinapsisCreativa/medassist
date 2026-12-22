@@ -96,3 +96,8 @@ Referencias técnicas oficiales:
 - https://www.prisma.io/docs/orm/v6/prisma-client/deployment/deploy-database-changes-with-prisma-migrate
 - https://www.prisma.io/docs/orm/v6/prisma-schema/overview/data-sources
 - https://vercel.com/docs
+
+
+## Vercel build and first administrator
+
+The Vercel project build command is `bun run build`. When `DIRECT_URL` is present, the build applies committed Prisma migrations before generating the client and building Next.js. To provision the first administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` as temporary sensitive environment variables for the deployment, then remove them after the build completes. The bootstrap script is idempotent for the configured admin and refuses to add an administrator if unrelated users already exist.
