@@ -101,3 +101,6 @@ Referencias técnicas oficiales:
 ## Vercel build and first administrator
 
 The Vercel project build command is `bun run build`. When `DIRECT_URL` is present, the build applies committed Prisma migrations before generating the client and building Next.js. To provision the first administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` as temporary sensitive environment variables for the deployment, then remove them after the build completes. The bootstrap script is idempotent for the configured admin and refuses to add an administrator if unrelated users already exist.
+
+
+The bootstrap may be repeated safely for the same ADMIN_EMAIL; it reactivates the administrator and rotates the password to the supplied ADMIN_PASSWORD. Clear both temporary variables after the successful build.
