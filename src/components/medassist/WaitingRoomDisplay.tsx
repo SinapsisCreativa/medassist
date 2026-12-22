@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { io, Socket } from 'socket.io-client'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Heart, Clock, Monitor, Volume2, Stethoscope, Activity } from 'lucide-react'
 import { format } from 'date-fns'
@@ -19,6 +18,7 @@ interface Video {
 }
 
 interface PatientCall {
+  id: string
   patientName: string
   officeNumber: string
   calledAt: string
@@ -93,7 +93,6 @@ export default function WaitingRoomDisplay() {
   const [videosLoaded, setVideosLoaded] = useState(false)
 
   const videoRef = useRef<HTMLVideoElement>(null)
-  const socketRef = useRef<Socket | null>(null)
   const callTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // YouTube auto-advance timer (fallback when IFrame API events aren't available)
   const youTubeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -122,40 +121,46 @@ export default function WaitingRoomDisplay() {
     fetchVideos()
   }, [])
 
-  // ── Socket.io Connection ─────────────────────────────────────────────────
+  // Poll persisted calls, including after a transient connection loss.
   useEffect(() => {
-    const socket = io('/?XTransformPort=3003')
-    socketRef.current = socket
-
-    socket.on('connect', () => {
-      socket.emit('identify', { role: 'waiting-room' })
-    })
-
-    socket.on('patient-called', (data: PatientCall) => {
-      // Play chime
-      playChime()
-
-      // Set active call (dismisses previous one)
-      setActiveCall(data)
-
-      // Add to history (keep last 3)
-      setCallHistory(prev => {
-        const updated = [data, ...prev]
-        return updated.slice(0, 3)
-      })
-
-      // Auto-dismiss after 10 seconds
-      if (callTimeoutRef.current) {
-        clearTimeout(callTimeoutRef.current)
+    let stopped = false
+    let pollTimer: ReturnType<typeof setTimeout> | undefined
+    const controller = new AbortController()
+    const startedAt = Date.now()
+    const seen = new Set<string>()
+    let initialized = false
+    const poll = async () => {
+      try {
+        const response = await fetch('/api/waiting-room-calls', { cache: 'no-store', signal: controller.signal })
+        if (!response.ok || stopped) return
+        const calls: PatientCall[] = await response.json()
+        if (stopped) return
+        const newCalls = calls.filter(call => !seen.has(call.id) && (initialized || new Date(call.calledAt).getTime() >= startedAt))
+        for (const call of calls) seen.add(call.id)
+        if (seen.size > 1000) {
+          seen.clear()
+          for (const call of calls) seen.add(call.id)
+        }
+        initialized = true
+        setCallHistory(calls.slice(0, 3))
+        if (newCalls.length) {
+          playChime()
+          setActiveCall(newCalls[0])
+          if (callTimeoutRef.current) clearTimeout(callTimeoutRef.current)
+          callTimeoutRef.current = setTimeout(() => setActiveCall(null), 10000)
+        }
+      } catch {
+        // Retry automatically on network errors.
+      } finally {
+        if (!stopped) pollTimer = setTimeout(poll, 4000)
       }
-      callTimeoutRef.current = setTimeout(() => {
-        setActiveCall(null)
-      }, 10000)
-    })
-
+    }
+    void poll()
     return () => {
+      stopped = true
+      controller.abort()
+      if (pollTimer) clearTimeout(pollTimer)
       if (callTimeoutRef.current) clearTimeout(callTimeoutRef.current)
-      socket.disconnect()
     }
   }, [])
 

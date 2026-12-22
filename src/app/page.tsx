@@ -75,16 +75,15 @@ function HomeContent() {
   const currentView = useAppStore((s) => s.currentView)
   const searchParams = useSearchParams()
 
-  // Check if this is the waiting room display for TV/monitor (no auth required)
+  // Waiting room data requires an authenticated session.
   const isWaitingRoom = searchParams.get('view') === 'waiting-room'
 
-  if (isWaitingRoom) {
-    return <WaitingRoomDisplay />
-  }
-
-  // Not authenticated - show login form
+  // Not authenticated - show login form, including the waiting-room URL.
   if (!user) {
     return <LoginForm />
+  }
+  if (isWaitingRoom) {
+    return <WaitingRoomDisplay />
   }
 
   // Authenticated - show layout with appropriate view

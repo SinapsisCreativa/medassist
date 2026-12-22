@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -100,7 +101,7 @@ model Appointment {
   doctor    Doctor?  @relation(fields: [doctorId], references: [id], onDelete: SetNull)
   nurseId   String?
   nurse     Nurse?   @relation(fields: [nurseId], references: [id], onDelete: SetNull)
-  date      String   // YYYY-MM-DD format for SQLite compatibility
+  date      String   // YYYY-MM-DD
   time      String   // "09:00"
   status    String   // PENDING, CALLED, IN_PROGRESS, COMPLETED, CANCELLED
   createdAt DateTime @default(now())

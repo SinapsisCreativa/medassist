@@ -3,14 +3,16 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3000 2>&1 | tee dev.log",
-    "build": "prisma generate && next build",
+    "dev": "next dev -p 3000",
+    "build": "if [ -n \"$DIRECT_URL\" ]; then prisma migrate deploy; fi && prisma generate && if [ -n \"$ADMIN_EMAIL\" ] && [ -n \"$ADMIN_PASSWORD\" ]; then node scripts/bootstrap-admin.cjs; fi && next build",
     "start": "next start -p 3000",
     "lint": "eslint .",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:reset": "prisma migrate reset"
+    "db:reset": "prisma migrate reset",
+    "db:deploy": "prisma migrate deploy",
+    "db:bootstrap": "node --env-file=.env scripts/bootstrap-admin.cjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -96,5 +98,8 @@
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

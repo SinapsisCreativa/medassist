@@ -1,3 +1,4 @@
+import { requireRole } from '@/lib/api-access'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
@@ -11,6 +12,8 @@ import {
 // POST /api/send-reminders - Send email reminders to patients with appointments tomorrow
 export async function POST() {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     // Calculate tomorrow's date
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)

@@ -1,9 +1,12 @@
+import { requireRole } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/schedules - List schedules, optionally filter by doctorId
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR","MEDICO"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const doctorId = searchParams.get('doctorId')
 
@@ -42,6 +45,8 @@ export async function GET(request: NextRequest) {
 // POST /api/schedules - Create a schedule
 export async function POST(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { doctorId, dayOfWeek, startTime, endTime } = body
 
@@ -101,6 +106,8 @@ export async function POST(request: NextRequest) {
 // PUT /api/schedules - Update a schedule
 export async function PUT(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { id, doctorId, dayOfWeek, startTime, endTime } = body
 
@@ -163,6 +170,8 @@ export async function PUT(request: NextRequest) {
 // DELETE /api/schedules?id=xxx - Delete a schedule
 export async function DELETE(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 

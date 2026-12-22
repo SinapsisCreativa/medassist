@@ -1,9 +1,12 @@
+import { requireRole } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/daily-list - Get list of patients with appointments for tomorrow (or specific date)
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const dateParam = searchParams.get('date')
 

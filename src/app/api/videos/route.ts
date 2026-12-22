@@ -1,9 +1,12 @@
+import { requireRole } from '@/lib/api-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/videos - List all active videos ordered by order field
 export async function GET(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN","OPERADOR","MEDICO","ENFERMERO"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const activeOnly = searchParams.get('active')
 
@@ -30,6 +33,8 @@ export async function GET(request: NextRequest) {
 // POST /api/videos - Create a video
 export async function POST(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { title, url, order, active } = body
 
@@ -62,6 +67,8 @@ export async function POST(request: NextRequest) {
 // PUT /api/videos - Update a video
 export async function PUT(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const body = await request.json()
     const { id, title, url, order, active } = body
 
@@ -104,6 +111,8 @@ export async function PUT(request: NextRequest) {
 // DELETE /api/videos?id=xxx - Delete a video
 export async function DELETE(request: NextRequest) {
   try {
+    const access = await requireRole(["ADMIN"])
+    if (!access.ok) return access.response
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 
